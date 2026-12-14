@@ -181,6 +181,10 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # LLM gateway (production): setting AICREDITS_API_KEY in infra/.env sends
+      # every provider call above through it instead; empty = direct providers.
+      AI_LLM_GATEWAY_BASE_URL: ${LLM_GATEWAY_BASE_URL:-https://api.aicredits.in/v1}
+      AI_LLM_GATEWAY_API_KEY: ${AICREDITS_API_KEY:-}
       # Langfuse Cloud tracing (Hard Rule 6) — enabled when keys are set
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}

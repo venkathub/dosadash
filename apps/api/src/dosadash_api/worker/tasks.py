@@ -431,8 +431,9 @@ def nightly_po(self: Any, coverage_days: int = 7) -> dict[str, Any]:
 
 async def _nightly_review_scoring(limit: int) -> dict[str, Any]:
     """Local INT8 champion scores what it is confident about at ₹0; the
-    residue goes to the provider Batch API at 50% of live pricing. The
-    live LLM is never called from this task (defer_llm)."""
+    residue goes to the provider Batch API at 50% of live pricing
+    (defer_llm). Behind an LLM gateway there is no Batch API: the ai service
+    scores the residue live and returns nothing deferred."""
     from sqlalchemy import select
     from sqlalchemy.ext.asyncio import async_sessionmaker
 

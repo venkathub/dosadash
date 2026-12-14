@@ -19,6 +19,7 @@ import litellm
 
 from dosadash_ai.config import get_settings
 from dosadash_ai.llm.client import LLMError
+from dosadash_ai.llm.routing import gateway_enabled, route, served_model
 from dosadash_ai.redaction import redact_phones
 from dosadash_shared import SttIn, SttResult
 
@@ -58,9 +59,11 @@ async def transcribe(request: SttIn) -> SttResult:
     kwargs: dict = {}
     if request.language_hint:  # omit entirely → Whisper auto-detect (EN/Tamil/…)
         kwargs["language"] = request.language_hint
+    if gateway_enabled():  # litellm defaults to verbose_json, which the gateway rejects
+        kwargs["response_format"] = "json"
     try:
         response = await litellm.atranscription(
-            model=settings.stt_model,
+            **route(settings.stt_model),
             file=buffer,
             metadata={
                 "generation_name": "stt.transcribe",
@@ -76,4 +79,6 @@ async def transcribe(request: SttIn) -> SttResult:
 
     transcript = redact_phones((response.text or "").strip())[:4000]  # Hard Rule 8
     language = getattr(response, "language", None) or request.language_hint
-    return SttResult(transcript=transcript, language=language, model=settings.stt_model)
+    return SttResult(
+        transcript=transcript, language=language, model=served_model(settings.stt_model)
+    )

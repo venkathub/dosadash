@@ -20,6 +20,7 @@ from fastapi import APIRouter, Header, HTTPException
 
 from dosadash_ai.config import get_settings
 from dosadash_ai.llm import LLMError
+from dosadash_ai.llm.routing import route, served_model
 from dosadash_ai.prompts import load_prompt
 from dosadash_shared import MENU_IMAGE_PROMPT_VERSION, MenuImageRequest, MenuImageResult
 
@@ -57,7 +58,7 @@ async def generate_image(req: MenuImageRequest) -> MenuImageResult:
         # NB: no response_format param — the current OpenAI images API
         # rejects it (the gpt-image family always returns b64_json).
         response = await litellm.aimage_generation(
-            model=settings.image_model,
+            **route(settings.image_model),
             prompt=prompt,
             n=1,
             size=settings.image_size,
@@ -77,7 +78,7 @@ async def generate_image(req: MenuImageRequest) -> MenuImageResult:
         raise LLMError(f"{settings.image_model} returned no image data")
     return MenuImageResult(
         image_b64=image_b64,
-        model=settings.image_model,
+        model=served_model(settings.image_model),
         prompt_version=MENU_IMAGE_PROMPT_VERSION,
         prompt=prompt[:4000],
     )

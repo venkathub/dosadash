@@ -20,6 +20,7 @@ from pydantic import BaseModel, ValidationError
 
 from dosadash_ai.config import get_settings
 from dosadash_ai.llm.eval_telemetry import active_telemetry
+from dosadash_ai.llm.routing import route, served_model
 from dosadash_ai.llm.usage_stats import get_usage_stats
 
 logger = logging.getLogger(__name__)
@@ -73,7 +74,7 @@ async def structured_completion[T: BaseModel](
             started = telemetry.before_call() if telemetry else 0.0
             try:
                 response = await litellm.acompletion(
-                    model=model,
+                    **route(model),
                     messages=convo,
                     temperature=temperature,
                     max_tokens=max_tokens,
@@ -110,7 +111,7 @@ async def structured_completion[T: BaseModel](
                 await get_usage_stats().record_response(response)
             raw = response.choices[0].message.content or ""
             try:
-                return response_model.model_validate_json(raw), model
+                return response_model.model_validate_json(raw), served_model(model)
             except ValidationError as exc:
                 logger.warning(
                     "structured output invalid on %s (attempt %d): %s", model, attempt + 1, exc
@@ -158,7 +159,7 @@ async def stream_text_completion(
     }
     try:
         response = await litellm.acompletion(
-            model=chosen,
+            **route(chosen),
             messages=messages,
             temperature=temperature,
             max_tokens=max_tokens,
@@ -190,7 +191,7 @@ async def embed_texts(
     started = telemetry.before_call() if telemetry else 0.0
     try:
         response = await litellm.aembedding(
-            model=get_settings().embedding_model,
+            **route(get_settings().embedding_model),
             input=texts,
             metadata={"generation_name": trace_name},
         )
