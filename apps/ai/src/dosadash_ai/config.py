@@ -4,6 +4,7 @@ import re
 from functools import lru_cache
 from urllib.parse import quote
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,6 +34,12 @@ class Settings(BaseSettings):
         "groq/openai/gpt-oss-120b",
         "gemini/gemini-1.5-flash",
     ]
+
+    # Optional OpenAI-compatible gateway (llm/routing.py). Production sends
+    # every provider call through it; CI and dev leave it unset. Both values
+    # are required to switch it on.
+    llm_gateway_base_url: str = ""
+    llm_gateway_api_key: str = Field(default="", repr=False)
 
     # STT (Phase 7): Groq Whisper via litellm — API inference only, never a
     # local Whisper on the 4 GB VPS (Hard Rule 7). No fallback: Groq is the

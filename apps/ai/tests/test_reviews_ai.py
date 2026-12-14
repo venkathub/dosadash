@@ -610,3 +610,45 @@ async def test_reply_fallback_matches_sentiment(ai_client, monkeypatch):
         headers=TOKEN,
     )
     assert "Thank you" in resp.json()["reply"]
+
+
+def _gateway_on(monkeypatch):
+    settings = config.get_settings()
+    monkeypatch.setattr(settings, "llm_gateway_base_url", "https://gateway.test/v1")
+    monkeypatch.setattr(settings, "llm_gateway_api_key", "gateway-key")
+
+
+async def test_gateway_scores_deferred_reviews_live(ai_client, monkeypatch):
+    """No Batch API behind a gateway: nothing may be left deferred."""
+    _gateway_on(monkeypatch)
+
+    async def fake_acompletion(**kwargs):
+        return _echo_scores(kwargs)
+
+    monkeypatch.setattr(llm_client.litellm, "acompletion", fake_acompletion)
+    resp = await ai_client.post(
+        "/internal/reviews/score",
+        json=_score_req().model_copy(update={"defer_llm": True}).model_dump(mode="json"),
+        headers=TOKEN,
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["deferred_ids"] == []
+    assert len(body["scores"]) == 2
+    assert body["model"] == "gpt-4o-mini"
+
+
+async def test_gateway_outage_keeps_nightly_rating_only_scores(ai_client, monkeypatch):
+    _gateway_on(monkeypatch)
+
+    async def fake_acompletion(**kwargs):
+        raise RuntimeError("gateway down")
+
+    monkeypatch.setattr(llm_client.litellm, "acompletion", fake_acompletion)
+    request = _score_req(1).model_dump(mode="json")
+    request["reviews"].append({"review_id": 99, "rating": 5, "text": ""})
+    request["defer_llm"] = True
+    resp = await ai_client.post("/internal/reviews/score", json=request, headers=TOKEN)
+    assert resp.status_code == 200
+    assert [s["review_id"] for s in resp.json()["scores"]] == [99]
+    assert len(resp.json()["rejected"]) == 1

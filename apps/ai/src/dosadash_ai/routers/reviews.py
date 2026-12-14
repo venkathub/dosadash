@@ -38,6 +38,7 @@ from fastapi import APIRouter, Header, HTTPException
 from dosadash_ai.config import get_settings
 from dosadash_ai.llm import LLMError, structured_completion
 from dosadash_ai.llm.batch import BatchError, create_chat_batch, retrieve_chat_batch
+from dosadash_ai.llm.routing import gateway_enabled
 from dosadash_ai.prompts import load_prompt
 from dosadash_ai.redaction import REDACTED, redact_phones
 from dosadash_ml.finetune.predict import (
@@ -234,7 +235,9 @@ async def score_reviews(
                 local_ids.append(review.review_id)
         local_model = f"local:{champion.version}" if local_ids else None
 
-    if req.defer_llm:  # nightly bulk mode: the Batch API handles the doubt
+    # nightly bulk mode: the Batch API handles the doubt. A gateway has no
+    # Batch API, so there the residue is scored live below instead.
+    if req.defer_llm and not gateway_enabled():
         return ReviewScoreResponse(
             scores=scores,
             rating_only_ids=[r.review_id for r in rating_only],
@@ -266,7 +269,9 @@ async def score_reviews(
         scores.extend(kept)
         rejected.extend(chunk_rejected)
 
-    if llm_queue and model_used is None:  # every LLM chunk failed → loud
+    # every LLM chunk failed → loud. Except nightly: a 502 there would discard
+    # the local and rating-only scores; unscored reviews retry tomorrow.
+    if llm_queue and model_used is None and not req.defer_llm:
         raise HTTPException(status_code=502, detail="LLM chain failed for every batch")
     return ReviewScoreResponse(
         scores=scores,
